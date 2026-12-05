@@ -18,6 +18,7 @@ import {
   RefreshCw,
     Upload,
   FileVideo,
+    Trash2,
 } from "lucide-react";
 
 import {
@@ -26,6 +27,7 @@ import {
   pauseAutoPublisher,
   generateManualVideo,
   getMyVideos,
+  deleteMyVideo,
 } from "./services/api";
 
 const API_BASE_URL =
@@ -74,6 +76,11 @@ function App() {
   const [myVideos, setMyVideos] = useState([]);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [videosError, setVideosError] = useState("");
+
+  // Video deletion status
+const [deletingVideoId, setDeletingVideoId] = useState(null);
+const [deleteVideoMessage, setDeleteVideoMessage] = useState("");
+const [deleteVideoError, setDeleteVideoError] = useState("");
 
   // TikTok inbox upload status
   const [sendingTikTokVideoId, setSendingTikTokVideoId] = useState(null);
@@ -155,6 +162,47 @@ function App() {
       setLoadingVideos(false);
     }
   };
+
+  // Delete a saved video after user confirmation
+const handleDeleteVideo = async (video) => {
+  const videoId = video?._id || video?.id;
+
+  if (!videoId) {
+    setDeleteVideoError("This video does not have a valid ID.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Are you sure you want to delete "${video.title || "this video"}"? This action cannot be undone.`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setDeletingVideoId(videoId);
+    setDeleteVideoError("");
+    setDeleteVideoMessage("");
+
+    const data = await deleteMyVideo(videoId);
+
+    if (!data.success) {
+      throw new Error(data.message || "Could not delete video.");
+    }
+
+    // Remove the deleted video from the screen
+    setMyVideos((previousVideos) =>
+      previousVideos.filter(
+        (item) => (item._id || item.id) !== videoId
+      )
+    );
+
+    setDeleteVideoMessage("Video deleted successfully.");
+  } catch (error) {
+    setDeleteVideoError(error.message);
+  } finally {
+    setDeletingVideoId(null);
+  }
+};
 
   // Send a saved video to the connected TikTok account's inbox.
   const handleSendToTikTok = async (video) => {
@@ -921,6 +969,18 @@ function App() {
         </div>
       )}
 
+      {deleteVideoError && (
+  <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+    {deleteVideoError}
+  </div>
+)}
+
+{deleteVideoMessage && (
+  <div className="mb-5 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">
+    {deleteVideoMessage}
+  </div>
+)}
+
       {tiktokUploadError && (
         <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
           {tiktokUploadError}
@@ -1017,6 +1077,17 @@ function App() {
                 <Download size={16} />
                 Download video
               </a>
+              <button
+          type="button"
+          onClick={() => handleDeleteVideo(video)}
+          disabled={deletingVideoId === (video._id || video.id)}
+          className="mt-2 w-full inline-flex justify-center items-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 disabled:opacity-50 rounded-xl py-3 text-sm font-semibold"
+        >
+          <Trash2 size={16} />
+          {deletingVideoId === (video._id || video.id)
+            ? "Deleting video..."
+            : "Delete video"}
+        </button>
             </div>
           ))}
         </div>

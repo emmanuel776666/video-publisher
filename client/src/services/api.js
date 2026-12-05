@@ -45,6 +45,12 @@ export const getMyVideos = () => {
   return request("/api/videos");
 };
 
+// Delete a saved video
+export const deleteMyVideo = (videoId) => {
+  return request(`/api/videos/${videoId}`, {
+    method: "DELETE",
+  });
+};
 
 // Generate a manual video through the backend
 export const generateManualVideo = (videoDetails) =>
