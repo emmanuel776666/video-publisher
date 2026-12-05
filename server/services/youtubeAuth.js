@@ -181,6 +181,7 @@ const getYouTubeConnection = async () => {
 };
 
 module.exports = {
+  createYouTubeOAuthClient,
   getYouTubeAuthorizationUrl,
   exchangeYouTubeCode,
   saveYouTubeConnection,

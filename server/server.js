@@ -19,6 +19,7 @@ const videoRoutes = require("./routes/videoRoutes");
 const youtubeAuthRoutes = require("./routes/youtubeAuthRoutes");
 const tiktokAuthRoutes = require("./routes/tiktokAuthRoutes");
 const tiktokRoutes = require("./routes/tiktokRoutes");
+const youtubeRoutes = require("./routes/youtubeRoutes");
 
 const app = express();
 
@@ -45,6 +46,8 @@ app.use("/api/video", videoRoutes);
 app.use("/", youtubeAuthRoutes);
 app.use("/", tiktokAuthRoutes);
 app.use("/api/tiktok", tiktokRoutes);
+app.use("/api/youtube", youtubeRoutes);
+
 // Homepage
 app.get("/", (req, res) => {
   res.send("Video Publisher API is running.");

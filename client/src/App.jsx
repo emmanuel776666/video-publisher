@@ -16,6 +16,8 @@ import {
   WandSparkles,
   Download,
   RefreshCw,
+    Upload,
+  FileVideo,
 } from "lucide-react";
 
 import {
@@ -53,6 +55,15 @@ function App() {
   const [videoStyle, setVideoStyle] = useState("Cinematic");
   const [videoDuration, setVideoDuration] = useState("30 seconds");
 
+    // Existing video upload
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadScript, setUploadScript] = useState("");
+  const [uploadDuration, setUploadDuration] = useState("30");
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadError, setUploadError] = useState("");
+
   // Manual video generation status
   const [generatingVideo, setGeneratingVideo] = useState(false);
   const [videoMessage, setVideoMessage] = useState("");
@@ -63,6 +74,16 @@ function App() {
   const [myVideos, setMyVideos] = useState([]);
   const [loadingVideos, setLoadingVideos] = useState(false);
   const [videosError, setVideosError] = useState("");
+
+  // TikTok inbox upload status
+  const [sendingTikTokVideoId, setSendingTikTokVideoId] = useState(null);
+  const [tiktokUploadMessage, setTiktokUploadMessage] = useState("");
+  const [tiktokUploadError, setTiktokUploadError] = useState("");
+
+  // YouTube upload status
+  const [uploadingYouTubeVideoId, setUploadingYouTubeVideoId] = useState(null);
+  const [youtubeUploadMessage, setYoutubeUploadMessage] = useState("");
+  const [youtubeUploadError, setYoutubeUploadError] = useState("");
 
   // API status messages
   const [loadingSettings, setLoadingSettings] = useState(false);
@@ -132,6 +153,96 @@ function App() {
       setVideosError(error.message);
     } finally {
       setLoadingVideos(false);
+    }
+  };
+
+  // Send a saved video to the connected TikTok account's inbox.
+  const handleSendToTikTok = async (video) => {
+    const videoId = video?._id || video?.id;
+
+    if (!videoId) {
+      setTiktokUploadError("This video does not have a valid ID.");
+      return;
+    }
+
+    try {
+      setSendingTikTokVideoId(videoId);
+      setTiktokUploadError("");
+      setTiktokUploadMessage("");
+
+      const response = await fetch(
+        `${API_BASE_URL}/api/tiktok/videos/${videoId}/send-to-inbox`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || data.success === false) {
+        throw new Error(data.message || "Could not send video to TikTok.");
+      }
+
+      setTiktokUploadMessage(
+        `${video.title || "Your video"} was sent to TikTok. Check your TikTok inbox notification to finish publishing.`
+      );
+    } catch (error) {
+      setTiktokUploadError(error.message);
+    } finally {
+      setSendingTikTokVideoId(null);
+    }
+  };
+
+  // Upload one saved video directly to the connected YouTube channel.
+  const handleUploadToYouTube = async (video) => {
+    const videoId = video?._id || video?.id;
+
+    if (!videoId) {
+      setYoutubeUploadError("This video does not have a valid ID.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Upload "${video.title || "this video"}" to YouTube as PUBLIC? Anyone will be able to watch it.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setUploadingYouTubeVideoId(videoId);
+      setYoutubeUploadError("");
+      setYoutubeUploadMessage("");
+
+      const response = await fetch(
+        `${API_BASE_URL}/api/youtube/videos/${videoId}/upload`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            title: video.title || "My Video",
+            description: video.script || "",
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || data.success === false) {
+        throw new Error(data.message || "Could not upload video to YouTube.");
+      }
+
+      setYoutubeUploadMessage(
+        `${video.title || "Your video"} was uploaded to YouTube successfully.`
+      );
+    } catch (error) {
+      setYoutubeUploadError(error.message);
+    } finally {
+      setUploadingYouTubeVideoId(null);
     }
   };
 
@@ -246,6 +357,63 @@ function App() {
     setSidebarOpen(false);
     setSettingsMessage("");
     setSettingsError("");
+  };
+
+  // Upload an existing MP4 video and save it to MongoDB GridFS
+  const handleVideoUpload = async (e) => {
+    e.preventDefault();
+
+    if (!uploadFile) {
+      setUploadError("Please choose an MP4 video first.");
+      return;
+    }
+
+    if (uploadFile.type !== "video/mp4") {
+      setUploadError("Only MP4 videos are allowed.");
+      return;
+    }
+
+    if (!uploadTitle.trim() || !uploadScript.trim()) {
+      setUploadError("Please enter the video title and script.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("video", uploadFile);
+    formData.append("title", uploadTitle.trim());
+    formData.append("script", uploadScript.trim());
+    formData.append("videoStyle", "Uploaded");
+    formData.append("duration", uploadDuration);
+
+    try {
+      setUploadingVideo(true);
+      setUploadError("");
+      setUploadMessage("");
+
+      const response = await fetch(`${API_BASE_URL}/api/videos/upload`, {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data.success === false) {
+        throw new Error(data.message || "Video upload failed.");
+      }
+
+      setUploadMessage("Your video has been uploaded and saved successfully.");
+      setUploadFile(null);
+      setUploadTitle("");
+      setUploadScript("");
+      setUploadDuration("30");
+
+      // Refresh the My Videos list
+      await loadVideos();
+    } catch (error) {
+      setUploadError(error.message);
+    } finally {
+      setUploadingVideo(false);
+    }
   };
 
   // Dashboard
@@ -492,6 +660,100 @@ function App() {
         </p>
       </div>
 
+
+      {/* Upload an existing MP4 video */}
+      <div className="bg-[#151520] border border-white/10 rounded-2xl p-6 mb-6">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="p-3 rounded-xl bg-blue-500/15 text-blue-400">
+            <FileVideo size={23} />
+          </div>
+
+          <div>
+            <h2 className="font-semibold text-lg">
+              Upload an Existing Video
+            </h2>
+            <p className="text-sm text-zinc-400">
+              Save an MP4 video from your computer to My Videos.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleVideoUpload} className="space-y-5">
+          <div>
+            <label className="block text-sm mb-2">Choose MP4 video</label>
+            <input
+              type="file"
+              accept="video/mp4,.mp4"
+              onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+              className="w-full bg-[#20202c] border border-white/10 rounded-xl p-3 text-sm"
+            />
+
+            {uploadFile && (
+              <p className="text-xs text-zinc-400 mt-2">
+                Selected: {uploadFile.name} (
+                {(uploadFile.size / (1024 * 1024)).toFixed(2)} MB)
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm mb-2">Video title</label>
+            <input
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="Enter your video title"
+              className="w-full bg-[#20202c] border border-white/10 rounded-xl p-3 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm mb-2">Video script</label>
+            <textarea
+              value={uploadScript}
+              onChange={(e) => setUploadScript(e.target.value)}
+              placeholder="Paste the script or description of this video"
+              rows={4}
+              className="w-full bg-[#20202c] border border-white/10 rounded-xl p-3 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm mb-2">
+              Video duration (seconds)
+            </label>
+            <input
+              type="number"
+              min="1"
+              value={uploadDuration}
+              onChange={(e) => setUploadDuration(e.target.value)}
+              className="w-full bg-[#20202c] border border-white/10 rounded-xl p-3 outline-none"
+            />
+          </div>
+
+          {uploadError && (
+            <p className="text-sm text-red-400">{uploadError}</p>
+          )}
+
+          {uploadMessage && (
+            <p className="text-sm text-green-400">{uploadMessage}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={uploadingVideo}
+            className="w-full flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-xl py-3 font-semibold"
+          >
+            <Upload size={18} />
+            {uploadingVideo ? "Uploading video..." : "Upload to My Videos"}
+          </button>
+
+          <p className="text-xs text-zinc-500">
+            For your first test, use a small MP4 file, preferably under 20 MB.
+          </p>
+        </form>
+      </div>
+
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-[#151520] border border-white/10 rounded-2xl p-6">
           <label className="block font-medium mb-3">Video title</label>
@@ -631,6 +893,7 @@ function App() {
     </>
   );
 
+       
   // My Videos
   const renderMyVideos = () => (
     <>
@@ -655,6 +918,30 @@ function App() {
       {videosError && (
         <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
           {videosError}
+        </div>
+      )}
+
+      {tiktokUploadError && (
+        <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+          {tiktokUploadError}
+        </div>
+      )}
+
+      {tiktokUploadMessage && (
+        <div className="mb-5 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">
+          {tiktokUploadMessage}
+        </div>
+      )}
+
+      {youtubeUploadError && (
+        <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+          {youtubeUploadError}
+        </div>
+      )}
+
+      {youtubeUploadMessage && (
+        <div className="mb-5 p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm">
+          {youtubeUploadMessage}
         </div>
       )}
 
@@ -699,9 +986,33 @@ function App() {
                 {video.duration} seconds · {video.videoStyle || "Cinematic"}
               </p>
 
+              <button
+                type="button"
+                onClick={() => handleUploadToYouTube(video)}
+                disabled={uploadingYouTubeVideoId === (video._id || video.id)}
+                className="mt-4 w-full inline-flex justify-center items-center gap-2 bg-red-600 hover:bg-red-500 disabled:opacity-50 rounded-xl py-3 text-sm font-semibold"
+              >
+                <Video size={16} />
+                {uploadingYouTubeVideoId === (video._id || video.id)
+                  ? "Uploading to YouTube..."
+                  : "Upload to YouTube (Public)"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSendToTikTok(video)}
+                disabled={sendingTikTokVideoId === (video._id || video.id)}
+                className="mt-4 w-full inline-flex justify-center items-center gap-2 bg-white/10 hover:bg-white/15 disabled:opacity-50 rounded-xl py-3 text-sm font-semibold"
+              >
+                <Share2 size={16} />
+                {sendingTikTokVideoId === (video._id || video.id)
+                  ? "Sending to TikTok..."
+                  : "Send to TikTok"}
+              </button>
+
               <a
                 href={getVideoUrl(video, "download")}
-                className="mt-4 w-full inline-flex justify-center items-center gap-2 bg-purple-600 hover:bg-purple-500 rounded-xl py-3 text-sm font-semibold"
+                className="mt-2 w-full inline-flex justify-center items-center gap-2 bg-purple-600 hover:bg-purple-500 rounded-xl py-3 text-sm font-semibold"
               >
                 <Download size={16} />
                 Download video
@@ -906,3 +1217,4 @@ function App() {
 }
 
 export default App;
+            
